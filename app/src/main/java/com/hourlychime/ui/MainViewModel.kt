@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.hourlychime.alarm.ChimeScheduler
 import com.hourlychime.alarm.DeviceStateReader
 import com.hourlychime.data.SettingsRepository
+import com.hourlychime.domain.ActiveHours
 import com.hourlychime.domain.ChimeAction
 import com.hourlychime.domain.ChimeActionResolver
 import com.hourlychime.domain.ChimeMode
@@ -14,6 +15,7 @@ import com.hourlychime.domain.ChimeSettings
 import com.hourlychime.domain.ChimeSound
 import com.hourlychime.domain.NextChimeCalculator
 import com.hourlychime.domain.SkipReason
+import com.hourlychime.domain.SoundStream
 import com.hourlychime.domain.VibrationChannel
 import com.hourlychime.domain.VibrationPattern
 import com.hourlychime.playback.ChimePlayer
@@ -42,11 +44,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
     private var previewJob: Job? = null
+    private var lastScheduleKey: Triple<Boolean, ActiveHours, Boolean>? = null
 
     init {
         viewModelScope.launch {
             repository.settingsFlow.collect { settings ->
-                applyState(settings, reschedule = true)
+                applyState(settings, forceReschedule = false)
             }
         }
     }
@@ -54,21 +57,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshEnvironmentState() {
         viewModelScope.launch {
             val settings = repository.getCurrentSettings()
-            applyState(settings, reschedule = true)
+            applyState(settings, forceReschedule = true)
         }
     }
 
     fun onToggleEnabled(enabled: Boolean) {
         viewModelScope.launch {
             val updated = repository.setEnabled(enabled)
-            applyState(updated, reschedule = true)
+            applyState(updated, forceReschedule = false)
         }
     }
 
     fun onSelectMode(mode: ChimeMode) {
         viewModelScope.launch {
             val updated = repository.setMode(mode)
-            applyState(updated, reschedule = true)
+            applyState(updated, forceReschedule = false)
         }
     }
 
@@ -76,7 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val current = repository.getCurrentSettings()
             val updated = repository.setActiveHours(current.activeHours.copy(isAllDay = isAllDay))
-            applyState(updated, reschedule = true)
+            applyState(updated, forceReschedule = false)
         }
     }
 
@@ -86,7 +89,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val updated = repository.setActiveHours(
                 current.activeHours.copy(isAllDay = false, startHour = hour.coerceIn(0, 23))
             )
-            applyState(updated, reschedule = true)
+            applyState(updated, forceReschedule = false)
         }
     }
 
@@ -96,17 +99,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val updated = repository.setActiveHours(
                 current.activeHours.copy(isAllDay = false, endHour = hour.coerceIn(0, 23))
             )
-            applyState(updated, reschedule = true)
+            applyState(updated, forceReschedule = false)
         }
     }
 
     fun onSelectSound(sound: ChimeSound) {
         viewModelScope.launch {
             val updated = repository.setSound(sound)
-            applyState(updated, reschedule = false)
+            applyState(updated, forceReschedule = false)
             previewJob?.cancel()
             previewJob = launch {
-                player.playSound(sound, com.hourlychime.domain.SoundStream.NOTIFICATION, isPreview = true)
+                player.playSound(sound, SoundStream.NOTIFICATION, isPreview = true)
             }
         }
     }
@@ -114,8 +117,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onSelectVibrationPattern(pattern: VibrationPattern) {
         viewModelScope.launch {
             val updated = repository.setVibrationPattern(pattern)
-            applyState(updated, reschedule = false)
-            player.vibrate(pattern, VibrationChannel.NOTIFICATION)
+            applyState(updated, forceReschedule = false)
+            player.vibrate(pattern, VibrationChannel.NOTIFICATION, isPreview = true)
         }
     }
 
@@ -148,12 +151,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun applyState(settings: ChimeSettings, reschedule: Boolean) {
+    private fun applyState(settings: ChimeSettings, forceReschedule: Boolean) {
         val canExact = scheduler.canScheduleExactAlarms()
         val ignoringBattery = powerManager?.isIgnoringBatteryOptimizations(appContext.packageName)
             ?: true
 
-        if (reschedule) {
+        val currentKey = Triple(settings.isEnabled, settings.activeHours, canExact)
+        if (forceReschedule || currentKey != lastScheduleKey) {
+            lastScheduleKey = currentKey
             if (settings.isEnabled && canExact) {
                 scheduler.scheduleNext(settings)
             } else {

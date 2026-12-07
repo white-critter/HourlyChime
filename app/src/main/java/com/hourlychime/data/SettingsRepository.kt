@@ -2,10 +2,12 @@ package com.hourlychime.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -15,18 +17,29 @@ import com.hourlychime.domain.ChimeSettings
 import com.hourlychime.domain.ChimeSound
 import com.hourlychime.domain.VibrationPattern
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.chimeDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "hourly_chime_settings"
+    name = "hourly_chime_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
 )
 
 class SettingsRepository(context: Context) {
 
     private val dataStore = context.applicationContext.chimeDataStore
 
-    val settingsFlow: Flow<ChimeSettings> = dataStore.data.map(::decodePreferences)
+    val settingsFlow: Flow<ChimeSettings> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map(::decodePreferences)
 
     suspend fun getCurrentSettings(): ChimeSettings = settingsFlow.first()
 
@@ -59,14 +72,20 @@ class SettingsRepository(context: Context) {
     }
 
     private fun decodePreferences(prefs: Preferences): ChimeSettings = SettingsCodec.decode(
-        modeName = prefs[KEY_MODE],
-        lastActiveModeName = prefs[KEY_LAST_ACTIVE_MODE],
-        isAllDay = prefs[KEY_IS_ALL_DAY],
-        startHour = prefs[KEY_START_HOUR],
-        endHour = prefs[KEY_END_HOUR],
-        soundName = prefs[KEY_SOUND],
-        vibrationName = prefs[KEY_VIBRATION]
+        modeName = safePref(prefs, KEY_MODE),
+        lastActiveModeName = safePref(prefs, KEY_LAST_ACTIVE_MODE),
+        isAllDay = safePref(prefs, KEY_IS_ALL_DAY),
+        startHour = safePref(prefs, KEY_START_HOUR),
+        endHour = safePref(prefs, KEY_END_HOUR),
+        soundName = safePref(prefs, KEY_SOUND),
+        vibrationName = safePref(prefs, KEY_VIBRATION)
     )
+
+    private fun <T> safePref(prefs: Preferences, key: Preferences.Key<T>): T? = try {
+        prefs[key]
+    } catch (_: ClassCastException) {
+        null
+    }
 
     private fun writePreferences(prefs: MutablePreferences, settings: ChimeSettings) {
         prefs[KEY_MODE] = settings.mode.name

@@ -32,6 +32,9 @@ object ChimeTriggerPolicy {
         AudioManager.MODE_RINGTONE -> true
         else -> false
     }
+
+    fun shouldStopForegroundForStartId(completedStartId: Int, latestStartId: Int): Boolean =
+        completedStartId == latestStartId
 }
 
 object DeviceStateReader {

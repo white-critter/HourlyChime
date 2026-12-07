@@ -11,6 +11,7 @@ import com.hourlychime.domain.ChimeAction
 import com.hourlychime.domain.ChimeActionResolver
 import com.hourlychime.playback.ChimePlaybackService
 import com.hourlychime.playback.ChimePlayer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -96,6 +97,10 @@ class HourlyChimeReceiver : BroadcastReceiver() {
                         player.playSound(sound, soundStream, isPreview = false)
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Never crash the process on background receiver exceptions
             } finally {
                 if (wakeLock != null && wakeLock.isHeld) {
                     wakeLock.release()

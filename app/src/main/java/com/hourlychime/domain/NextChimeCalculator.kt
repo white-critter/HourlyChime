@@ -20,7 +20,11 @@ object NextChimeCalculator {
         } else {
             now
         }
-        val minAllowed = anchor.plusSeconds(1)
+        val minAllowed = if (lastExpectedTrigger != null) {
+            anchor.plusSeconds(1)
+        } else {
+            anchor.plusNanos(1)
+        }
         val truncated = minAllowed.truncatedTo(ChronoUnit.HOURS)
         var candidate = if (truncated.isBefore(minAllowed)) truncated.plusHours(1) else truncated
 

@@ -42,4 +42,10 @@ class ChimeTriggerPolicyTest {
         assertTrue(ChimeTriggerPolicy.isInCall(AudioManager.MODE_IN_COMMUNICATION))
         assertTrue(ChimeTriggerPolicy.isInCall(AudioManager.MODE_RINGTONE))
     }
+
+    @Test
+    fun stopForegroundGuardAllowsOnlyLatestStartId() {
+        assertFalse(ChimeTriggerPolicy.shouldStopForegroundForStartId(completedStartId = 1, latestStartId = 2))
+        assertTrue(ChimeTriggerPolicy.shouldStopForegroundForStartId(completedStartId = 2, latestStartId = 2))
+    }
 }

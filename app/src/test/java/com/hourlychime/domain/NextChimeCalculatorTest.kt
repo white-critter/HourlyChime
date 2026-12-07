@@ -120,6 +120,30 @@ class NextChimeCalculatorTest {
     }
 
     @Test
+    fun doesNotSkipImminentHourWhenNoLastExpectedTrigger() {
+        val nowSubSecondBeforeHour = ZonedDateTime.of(2026, 12, 7, 13, 59, 59, 200_000_000, seoulZone)
+        val expected1400 = ZonedDateTime.of(2026, 12, 7, 14, 0, 0, 0, seoulZone)
+
+        val resultBefore = NextChimeCalculator.nextChimeTime(
+            now = nowSubSecondBeforeHour,
+            activeHours = ActiveHours(isAllDay = false, startHour = 9, endHour = 22),
+            isEnabled = true,
+            lastExpectedTrigger = null
+        )
+        assertEquals(expected1400, resultBefore)
+
+        val exactHour = ZonedDateTime.of(2026, 12, 7, 14, 0, 0, 0, seoulZone)
+        val expected1500 = ZonedDateTime.of(2026, 12, 7, 15, 0, 0, 0, seoulZone)
+        val resultExact = NextChimeCalculator.nextChimeTime(
+            now = exactHour,
+            activeHours = ActiveHours(isAllDay = false, startHour = 9, endHour = 22),
+            isEnabled = true,
+            lastExpectedTrigger = null
+        )
+        assertEquals(expected1500, resultExact)
+    }
+
+    @Test
     fun handlesDstSpringForwardAndFallBackWithoutLooping() {
         val nyZone = ZoneId.of("America/New_York")
         val allDay = ActiveHours(isAllDay = true)

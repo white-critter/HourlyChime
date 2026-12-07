@@ -13,6 +13,7 @@ import com.hourlychime.domain.ChimeSound
 import com.hourlychime.domain.SoundStream
 import com.hourlychime.domain.VibrationChannel
 import com.hourlychime.domain.VibrationPattern
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 class ChimePlayer(context: Context) {
@@ -58,12 +59,16 @@ class ChimePlayer(context: Context) {
             .build()
 
         val bufferSize = pcm.size * Short.SIZE_BYTES
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(attributes)
-            .setAudioFormat(format)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(bufferSize)
-            .build()
+        val track = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(attributes)
+                .setAudioFormat(format)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(bufferSize)
+                .build()
+        } catch (_: Exception) {
+            return
+        }
 
         if (isPreview) {
             synchronized(previewLock) {
@@ -73,10 +78,15 @@ class ChimePlayer(context: Context) {
 
         try {
             if (track.state != AudioTrack.STATE_INITIALIZED) return
-            track.write(pcm, 0, pcm.size)
+            val written = track.write(pcm, 0, pcm.size)
+            if (written <= 0) return
             track.setVolume(gain)
             track.play()
             delay(ChimeToneGenerator.durationMs(sound) + 120L)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // AudioTrack playback failed safely without crashing caller
         } finally {
             if (isPreview) {
                 synchronized(previewLock) {
@@ -100,7 +110,11 @@ class ChimePlayer(context: Context) {
         }
     }
 
-    fun vibrate(pattern: VibrationPattern, channel: VibrationChannel) {
+    fun vibrate(
+        pattern: VibrationPattern,
+        channel: VibrationChannel,
+        isPreview: Boolean = false
+    ) {
         val vibrator = resolveVibrator() ?: return
         if (!vibrator.hasVibrator()) return
 
@@ -112,16 +126,18 @@ class ChimePlayer(context: Context) {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val usage = when (channel) {
-                VibrationChannel.NOTIFICATION -> VibrationAttributes.USAGE_NOTIFICATION
-                VibrationChannel.ALARM -> VibrationAttributes.USAGE_ALARM
+            val usage = when {
+                isPreview -> VibrationAttributes.USAGE_ALARM
+                channel == VibrationChannel.NOTIFICATION -> VibrationAttributes.USAGE_NOTIFICATION
+                else -> VibrationAttributes.USAGE_ALARM
             }
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(usage))
         } else {
             @Suppress("DEPRECATION")
-            val audioUsage = when (channel) {
-                VibrationChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
-                VibrationChannel.ALARM -> AudioAttributes.USAGE_ALARM
+            val audioUsage = when {
+                isPreview -> AudioAttributes.USAGE_ALARM
+                channel == VibrationChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
+                else -> AudioAttributes.USAGE_ALARM
             }
             @Suppress("DEPRECATION")
             vibrator.vibrate(

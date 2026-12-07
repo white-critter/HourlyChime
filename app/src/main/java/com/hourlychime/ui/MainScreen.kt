@@ -1,9 +1,13 @@
 package com.hourlychime.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +78,25 @@ fun MainScreen(
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    val openSettingsSafely: (Intent) -> Unit = { primaryIntent ->
+        try {
+            context.startActivity(primaryIntent)
+        } catch (_: ActivityNotFoundException) {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            try {
+                context.startActivity(fallback)
+            } catch (_: ActivityNotFoundException) {
+                coroutineScope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar("설정 화면을 열 수 없습니다.")
+                }
+            }
+        }
+    }
 
     LaunchedEffect(snackbarMessages) {
         snackbarMessages.collect { msg ->
@@ -104,7 +127,7 @@ fun MainScreen(
                         val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                             data = Uri.parse("package:${context.packageName}")
                         }
-                        context.startActivity(intent)
+                        openSettingsSafely(intent)
                     }
                 )
             }
@@ -153,8 +176,9 @@ fun MainScreen(
                 ) {
                     TextButton(
                         onClick = {
-                            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            context.startActivity(intent)
+                            openSettingsSafely(
+                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            )
                         }
                     ) {
                         Text(
