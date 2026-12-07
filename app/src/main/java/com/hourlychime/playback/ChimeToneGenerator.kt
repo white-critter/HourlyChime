@@ -163,7 +163,7 @@ object ChimeToneGenerator {
     }
 
     private fun applyGlobalFade(buffer: DoubleArray, sampleRateHz: Int, fadeMs: Double) {
-        if (buffer.isEmpty()) return
+        if (buffer.size < 2) return
         val fadeSamples = ((fadeMs / 1000.0) * sampleRateHz).toInt().coerceIn(1, buffer.size / 2)
         for (i in 0 until fadeSamples) {
             val scale = i.toDouble() / fadeSamples

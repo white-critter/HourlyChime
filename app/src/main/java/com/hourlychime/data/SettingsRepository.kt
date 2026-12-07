@@ -54,6 +54,27 @@ class SettingsRepository(context: Context) {
             current.copy(activeHours = SettingsCodec.sanitizeHours(activeHours))
         }
 
+    suspend fun setAllDay(isAllDay: Boolean): ChimeSettings =
+        updateSettings { current ->
+            current.copy(activeHours = current.activeHours.copy(isAllDay = isAllDay))
+        }
+
+    suspend fun setStartHour(hour: Int): ChimeSettings =
+        updateSettings { current ->
+            val sanitized = SettingsCodec.sanitizeHours(
+                current.activeHours.copy(isAllDay = false, startHour = hour.coerceIn(0, 23))
+            )
+            current.copy(activeHours = sanitized)
+        }
+
+    suspend fun setEndHour(hour: Int): ChimeSettings =
+        updateSettings { current ->
+            val sanitized = SettingsCodec.sanitizeHours(
+                current.activeHours.copy(isAllDay = false, endHour = hour.coerceIn(0, 23))
+            )
+            current.copy(activeHours = sanitized)
+        }
+
     suspend fun setSound(sound: ChimeSound): ChimeSettings =
         updateSettings { current -> current.copy(sound = sound) }
 

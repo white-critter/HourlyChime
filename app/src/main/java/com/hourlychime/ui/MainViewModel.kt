@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hourlychime.alarm.ChimeScheduler
 import com.hourlychime.alarm.DeviceStateReader
+import com.hourlychime.alarm.ScheduleResult
 import com.hourlychime.data.SettingsRepository
 import com.hourlychime.domain.ActiveHours
 import com.hourlychime.domain.ChimeAction
@@ -14,18 +15,22 @@ import com.hourlychime.domain.ChimeMode
 import com.hourlychime.domain.ChimeSettings
 import com.hourlychime.domain.ChimeSound
 import com.hourlychime.domain.NextChimeCalculator
+import com.hourlychime.domain.RingerState
 import com.hourlychime.domain.SkipReason
 import com.hourlychime.domain.SoundStream
 import com.hourlychime.domain.VibrationChannel
 import com.hourlychime.domain.VibrationPattern
 import com.hourlychime.playback.ChimePlayer
+import com.hourlychime.playback.VibrationPatternSpec
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
@@ -44,6 +49,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
     private var previewJob: Job? = null
+    private var vibrationFeedbackJob: Job? = null
     private var lastScheduleKey: Triple<Boolean, ActiveHours, Boolean>? = null
 
     init {
@@ -61,71 +67,128 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshClockAndDeviceState() {
+        val current = _uiState.value
+        val now = ZonedDateTime.now()
+        val deviceState = DeviceStateReader.read(appContext)
+        val nextTrigger = NextChimeCalculator.nextChimeTime(
+            now = now,
+            activeHours = current.settings.activeHours,
+            isEnabled = current.settings.isEnabled && current.canScheduleExactAlarms
+        )
+        _uiState.update { state ->
+            state.copy(
+                nextChimeLabel = NextChimeFormatter.format(
+                    isEnabled = state.settings.isEnabled,
+                    canScheduleExactAlarms = state.canScheduleExactAlarms,
+                    nextTrigger = nextTrigger,
+                    now = now
+                ),
+                heroTimeLabel = NextChimeFormatter.formatHeroTime(
+                    isEnabled = state.settings.isEnabled,
+                    canScheduleExactAlarms = state.canScheduleExactAlarms,
+                    nextTrigger = nextTrigger
+                ),
+                countdownLabel = NextChimeFormatter.formatCountdown(
+                    isEnabled = state.settings.isEnabled,
+                    canScheduleExactAlarms = state.canScheduleExactAlarms,
+                    nextTrigger = nextTrigger,
+                    now = now
+                ),
+                hourProgress = NextChimeFormatter.hourProgressFraction(now),
+                nextTriggerHour = nextTrigger?.hour,
+                deviceState = deviceState
+            )
+        }
+    }
+
     fun onToggleEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            val updated = repository.setEnabled(enabled)
-            applyState(updated, forceReschedule = false)
+            repository.setEnabled(enabled)
         }
     }
 
     fun onSelectMode(mode: ChimeMode) {
         viewModelScope.launch {
-            val updated = repository.setMode(mode)
-            applyState(updated, forceReschedule = false)
+            repository.setMode(mode)
         }
     }
 
     fun onToggleAllDay(isAllDay: Boolean) {
         viewModelScope.launch {
-            val current = repository.getCurrentSettings()
-            val updated = repository.setActiveHours(current.activeHours.copy(isAllDay = isAllDay))
-            applyState(updated, forceReschedule = false)
+            repository.setAllDay(isAllDay)
         }
     }
 
     fun onChangeStartHour(hour: Int) {
         viewModelScope.launch {
-            val current = repository.getCurrentSettings()
-            val updated = repository.setActiveHours(
-                current.activeHours.copy(isAllDay = false, startHour = hour.coerceIn(0, 23))
-            )
-            applyState(updated, forceReschedule = false)
+            repository.setStartHour(hour)
         }
     }
 
     fun onChangeEndHour(hour: Int) {
         viewModelScope.launch {
-            val current = repository.getCurrentSettings()
-            val updated = repository.setActiveHours(
-                current.activeHours.copy(isAllDay = false, endHour = hour.coerceIn(0, 23))
-            )
-            applyState(updated, forceReschedule = false)
+            repository.setEndHour(hour)
         }
     }
 
     fun onSelectSound(sound: ChimeSound) {
         viewModelScope.launch {
-            val updated = repository.setSound(sound)
-            applyState(updated, forceReschedule = false)
+            repository.setSound(sound)
             previewJob?.cancel()
             previewJob = launch {
-                player.playSound(sound, SoundStream.NOTIFICATION, isPreview = true)
+                _uiState.update { it.copy(previewingSound = sound) }
+                try {
+                    player.playSound(sound, SoundStream.NOTIFICATION, isPreview = true)
+                } finally {
+                    _uiState.update { state ->
+                        if (state.previewingSound == sound) state.copy(previewingSound = null) else state
+                    }
+                }
             }
         }
     }
 
     fun onSelectVibrationPattern(pattern: VibrationPattern) {
         viewModelScope.launch {
-            val updated = repository.setVibrationPattern(pattern)
-            applyState(updated, forceReschedule = false)
+            repository.setVibrationPattern(pattern)
             player.vibrate(pattern, VibrationChannel.NOTIFICATION, isPreview = true)
+            vibrationFeedbackJob?.cancel()
+            vibrationFeedbackJob = launch {
+                _uiState.update { it.copy(previewingVibration = pattern) }
+                try {
+                    delay(VibrationPatternSpec.forPattern(pattern).totalDurationMs.coerceAtLeast(300L))
+                } finally {
+                    _uiState.update { state ->
+                        if (state.previewingVibration == pattern) {
+                            state.copy(previewingVibration = null)
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    fun onDeviceStatusTapped() {
+        val deviceState = DeviceStateReader.read(appContext)
+        _uiState.update { it.copy(deviceState = deviceState) }
+        val message = when {
+            deviceState.isInCall -> "현재 통화 중 상태라 정각 시보가 건너뛰어집니다"
+            deviceState.isDndActive -> "방해금지 모드가 켜져 있어 정각 시보가 건너뛰어집니다"
+            deviceState.ringerState == RingerState.NORMAL -> "현재 기기: 소리 모드 (폰 모드 따르기 시 시보음 재생)"
+            deviceState.ringerState == RingerState.VIBRATE -> "현재 기기: 진동 모드 (폰 모드 따르기 시 진동 실행)"
+            else -> "현재 기기: 무음 모드 (폰 모드 따르기 시 건너뜀)"
+        }
+        _snackbarMessages.tryEmit(message)
     }
 
     fun onTestCurrentSettings() {
         viewModelScope.launch {
             val settings = repository.getCurrentSettings()
             val deviceState = DeviceStateReader.read(appContext)
+            _uiState.update { it.copy(deviceState = deviceState) }
             when (val action = ChimeActionResolver.resolve(settings, deviceState)) {
                 is ChimeAction.Skip -> {
                     val message = when (action.reason) {
@@ -156,38 +219,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val ignoringBattery = powerManager?.isIgnoringBatteryOptimizations(appContext.packageName)
             ?: true
 
+        var effectiveCanExact = canExact
         val currentKey = Triple(settings.isEnabled, settings.activeHours, canExact)
         if (forceReschedule || currentKey != lastScheduleKey) {
-            lastScheduleKey = currentKey
             if (settings.isEnabled && canExact) {
-                scheduler.scheduleNext(settings)
+                val result = scheduler.scheduleNext(settings)
+                if (result is ScheduleResult.PermissionMissing) {
+                    effectiveCanExact = false
+                }
             } else {
                 scheduler.cancel()
             }
+            lastScheduleKey = Triple(settings.isEnabled, settings.activeHours, effectiveCanExact)
         }
 
         val now = ZonedDateTime.now()
+        val deviceState = DeviceStateReader.read(appContext)
         val nextTrigger = NextChimeCalculator.nextChimeTime(
             now = now,
             activeHours = settings.activeHours,
-            isEnabled = settings.isEnabled && canExact
-        )
-        val label = NextChimeFormatter.format(
-            isEnabled = settings.isEnabled,
-            canScheduleExactAlarms = canExact,
-            nextTrigger = nextTrigger,
-            now = now
+            isEnabled = settings.isEnabled && effectiveCanExact
         )
 
-        _uiState.value = MainUiState(
-            settings = settings,
-            canScheduleExactAlarms = canExact,
-            isIgnoringBatteryOptimizations = ignoringBattery,
-            nextChimeLabel = label
-        )
+        _uiState.update { current ->
+            current.copy(
+                settings = settings,
+                canScheduleExactAlarms = effectiveCanExact,
+                isIgnoringBatteryOptimizations = ignoringBattery,
+                nextChimeLabel = NextChimeFormatter.format(
+                    isEnabled = settings.isEnabled,
+                    canScheduleExactAlarms = effectiveCanExact,
+                    nextTrigger = nextTrigger,
+                    now = now
+                ),
+                heroTimeLabel = NextChimeFormatter.formatHeroTime(
+                    isEnabled = settings.isEnabled,
+                    canScheduleExactAlarms = effectiveCanExact,
+                    nextTrigger = nextTrigger
+                ),
+                countdownLabel = NextChimeFormatter.formatCountdown(
+                    isEnabled = settings.isEnabled,
+                    canScheduleExactAlarms = effectiveCanExact,
+                    nextTrigger = nextTrigger,
+                    now = now
+                ),
+                hourProgress = NextChimeFormatter.hourProgressFraction(now),
+                nextTriggerHour = nextTrigger?.hour,
+                deviceState = deviceState
+            )
+        }
     }
 
     override fun onCleared() {
+        previewJob?.cancel()
+        vibrationFeedbackJob?.cancel()
         player.stopPreview()
         super.onCleared()
     }

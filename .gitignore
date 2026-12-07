@@ -10,3 +10,6 @@ app/build/
 *.aab
 captures/
 .cxx/
+*.jks
+*.keystore
+keystore.properties

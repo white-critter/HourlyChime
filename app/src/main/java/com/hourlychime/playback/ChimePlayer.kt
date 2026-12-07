@@ -14,7 +14,9 @@ import com.hourlychime.domain.SoundStream
 import com.hourlychime.domain.VibrationChannel
 import com.hourlychime.domain.VibrationPattern
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 class ChimePlayer(context: Context) {
 
@@ -28,13 +30,13 @@ class ChimePlayer(context: Context) {
         sound: ChimeSound,
         stream: SoundStream,
         isPreview: Boolean = false
-    ) {
+    ) = withContext(Dispatchers.Default) {
         if (isPreview) {
             stopPreview()
         }
 
         val pcm = ChimeToneGenerator.generatePcm(sound)
-        if (pcm.isEmpty()) return
+        if (pcm.isEmpty()) return@withContext
 
         val usage = when {
             isPreview -> AudioAttributes.USAGE_MEDIA
@@ -67,7 +69,7 @@ class ChimePlayer(context: Context) {
                 .setBufferSizeInBytes(bufferSize)
                 .build()
         } catch (_: Exception) {
-            return
+            return@withContext
         }
 
         if (isPreview) {
@@ -77,9 +79,9 @@ class ChimePlayer(context: Context) {
         }
 
         try {
-            if (track.state != AudioTrack.STATE_INITIALIZED) return
+            if (track.state != AudioTrack.STATE_INITIALIZED) return@withContext
             val written = track.write(pcm, 0, pcm.size)
-            if (written <= 0) return
+            if (written <= 0) return@withContext
             track.setVolume(gain)
             track.play()
             delay(ChimeToneGenerator.durationMs(sound) + 120L)
@@ -115,38 +117,42 @@ class ChimePlayer(context: Context) {
         channel: VibrationChannel,
         isPreview: Boolean = false
     ) {
-        val vibrator = resolveVibrator() ?: return
-        if (!vibrator.hasVibrator()) return
+        try {
+            val vibrator = resolveVibrator() ?: return
+            if (!vibrator.hasVibrator()) return
 
-        val spec = VibrationPatternSpec.forPattern(pattern)
-        val effect = if (vibrator.hasAmplitudeControl()) {
-            VibrationEffect.createWaveform(spec.timingsMs, spec.amplitudes, -1)
-        } else {
-            VibrationEffect.createWaveform(spec.fallbackTimingsMs, -1)
-        }
+            val spec = VibrationPatternSpec.forPattern(pattern)
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(spec.timingsMs, spec.amplitudes, -1)
+            } else {
+                VibrationEffect.createWaveform(spec.fallbackTimingsMs, -1)
+            }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val usage = when {
-                isPreview -> VibrationAttributes.USAGE_ALARM
-                channel == VibrationChannel.NOTIFICATION -> VibrationAttributes.USAGE_NOTIFICATION
-                else -> VibrationAttributes.USAGE_ALARM
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val usage = when {
+                    isPreview -> VibrationAttributes.USAGE_ALARM
+                    channel == VibrationChannel.NOTIFICATION -> VibrationAttributes.USAGE_NOTIFICATION
+                    else -> VibrationAttributes.USAGE_ALARM
+                }
+                vibrator.vibrate(effect, VibrationAttributes.createForUsage(usage))
+            } else {
+                @Suppress("DEPRECATION")
+                val audioUsage = when {
+                    isPreview -> AudioAttributes.USAGE_ALARM
+                    channel == VibrationChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
+                    else -> AudioAttributes.USAGE_ALARM
+                }
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(
+                    effect,
+                    AudioAttributes.Builder()
+                        .setUsage(audioUsage)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
             }
-            vibrator.vibrate(effect, VibrationAttributes.createForUsage(usage))
-        } else {
-            @Suppress("DEPRECATION")
-            val audioUsage = when {
-                isPreview -> AudioAttributes.USAGE_ALARM
-                channel == VibrationChannel.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
-                else -> AudioAttributes.USAGE_ALARM
-            }
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(
-                effect,
-                AudioAttributes.Builder()
-                    .setUsage(audioUsage)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
+        } catch (_: Exception) {
+            // OEM vibrator error must not crash or block chime playback
         }
     }
 

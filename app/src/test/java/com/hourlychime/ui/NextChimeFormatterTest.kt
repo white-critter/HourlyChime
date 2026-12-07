@@ -86,4 +86,32 @@ class NextChimeFormatterTest {
         )
         assertEquals("다음 시보: 내일 오전 9:00", result)
     }
+
+    @Test
+    fun formatsHeroTimeAndCountdownAcrossStates() {
+        val now = ZonedDateTime.of(2026, 12, 7, 21, 22, 10, 0, seoulZone)
+        val next22 = ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, seoulZone)
+        val next09 = ZonedDateTime.of(2026, 12, 8, 9, 0, 0, 0, seoulZone)
+        val next23 = ZonedDateTime.of(2026, 12, 7, 23, 0, 0, 0, seoulZone)
+
+        assertEquals("꺼짐", NextChimeFormatter.formatHeroTime(false, true, null))
+        assertEquals("권한 필요", NextChimeFormatter.formatHeroTime(true, false, null))
+        assertEquals("오후 10:00", NextChimeFormatter.formatHeroTime(true, true, next22))
+        assertEquals("오전 9:00", NextChimeFormatter.formatHeroTime(true, true, next09))
+
+        assertEquals("꺼져 있음", NextChimeFormatter.formatCountdown(false, true, null, now))
+        assertEquals("권한 허용 필요", NextChimeFormatter.formatCountdown(true, false, null, now))
+        assertEquals("38분 뒤", NextChimeFormatter.formatCountdown(true, true, next22, now))
+        assertEquals("11시간 38분 뒤", NextChimeFormatter.formatCountdown(true, true, next09, now))
+
+        val exactOnHour = ZonedDateTime.of(2026, 12, 7, 21, 0, 0, 0, seoulZone)
+        assertEquals("2시간 뒤", NextChimeFormatter.formatCountdown(true, true, next23, exactOnHour))
+    }
+
+    @Test
+    fun computesHourProgressFractionWithinZeroToOne() {
+        assertEquals(0f, NextChimeFormatter.hourProgressFraction(ZonedDateTime.of(2026, 12, 7, 21, 0, 0, 0, seoulZone)), 0.0001f)
+        assertEquals(0.5f, NextChimeFormatter.hourProgressFraction(ZonedDateTime.of(2026, 12, 7, 21, 30, 0, 0, seoulZone)), 0.0001f)
+        assertEquals(0.9997f, NextChimeFormatter.hourProgressFraction(ZonedDateTime.of(2026, 12, 7, 21, 59, 59, 0, seoulZone)), 0.001f)
+    }
 }

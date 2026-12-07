@@ -5,16 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.hourlychime.data.SettingsRepository
 import com.hourlychime.domain.ChimeAction
 import com.hourlychime.domain.ChimeActionResolver
 import com.hourlychime.playback.ChimePlaybackService
 import com.hourlychime.playback.ChimePlayer
+import com.hourlychime.playback.VibrationPatternSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -22,6 +25,8 @@ import java.time.ZonedDateTime
 class HourlyChimeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (!ChimeTriggerPolicy.isHourlyChimeAction(intent.action)) return
+
         val pendingResult = goAsync()
         val appContext = context.applicationContext
         val powerManager = appContext.getSystemService(PowerManager::class.java)
@@ -46,7 +51,11 @@ class HourlyChimeReceiver : BroadcastReceiver() {
                 }
 
                 val now = ZonedDateTime.now()
-                val lastExpected = if (expectedMillis > 0L) {
+                val nowMillis = now.toInstant().toEpochMilli()
+                val lastExpected = if (
+                    expectedMillis > 0L &&
+                    !ChimeTriggerPolicy.isExpectedTriggerTooFarInFuture(nowMillis, expectedMillis)
+                ) {
                     ZonedDateTime.ofInstant(Instant.ofEpochMilli(expectedMillis), now.zone)
                 } else {
                     null
@@ -55,8 +64,12 @@ class HourlyChimeReceiver : BroadcastReceiver() {
                 // Always chain the next hourly alarm before attempting playback.
                 scheduler.scheduleNext(settings, now = now, lastExpectedTrigger = lastExpected)
 
-                val nowMillis = System.currentTimeMillis()
                 if (!ChimeTriggerPolicy.isWithinGraceWindow(nowMillis, expectedMillis)) {
+                    return@launch
+                }
+
+                val triggerHour = (lastExpected ?: now).hour
+                if (!settings.activeHours.containsHour(triggerHour)) {
                     return@launch
                 }
 
@@ -84,17 +97,26 @@ class HourlyChimeReceiver : BroadcastReceiver() {
                     )
                     try {
                         ContextCompat.startForegroundService(appContext, serviceIntent)
-                    } catch (_: IllegalStateException) {
+                    } catch (_: RuntimeException) {
                         if (vibration != null && vibrationChannel != null) {
                             player.vibrate(vibration, vibrationChannel)
+                            delay(VibrationPatternSpec.forPattern(vibration).totalDurationMs + 100L)
                         }
                     }
                 } else {
+                    val startMs = SystemClock.elapsedRealtime()
                     if (vibration != null && vibrationChannel != null) {
                         player.vibrate(vibration, vibrationChannel)
                     }
                     if (sound != null && soundStream != null) {
                         player.playSound(sound, soundStream, isPreview = false)
+                    }
+                    if (vibration != null && vibrationChannel != null) {
+                        val targetMs = VibrationPatternSpec.forPattern(vibration).totalDurationMs + 100L
+                        val remainingMs = targetMs - (SystemClock.elapsedRealtime() - startMs)
+                        if (remainingMs > 0L) {
+                            delay(remainingMs)
+                        }
                     }
                 }
             } catch (ce: CancellationException) {

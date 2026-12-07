@@ -46,4 +46,10 @@ class ChimeToneGeneratorTest {
         }
         assertEquals(ChimeSound.entries.size, signatures.toSet().size)
     }
+
+    @Test
+    fun tinySampleRateDoesNotThrowInGlobalFade() {
+        val tinyPcm = ChimeToneGenerator.generatePcm(ChimeSound.WATER_DROP, sampleRateHz = 1)
+        assertTrue(tinyPcm.isEmpty())
+    }
 }

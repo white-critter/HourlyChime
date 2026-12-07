@@ -1,9 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Subtle radiating chime wave arcs above 12 o'clock -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,28A26,26 0 1,0 80,54A26,26 0 0,0 54,28ZM54,74A20,20 0 1,1 74,54A20,20 0 0,1 54,74ZM56.5,40H51.5V56.5L65.5,64.8L68,60.5L56.5,53.7V40Z" />
+        android:pathData="M43.3,26.1 A16,16 0 0,1 64.7,26.1"
+        android:strokeColor="#FFA8D4FF"
+        android:strokeAlpha="0.32"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M46.9,30.9 A10,10 0 0,1 61.1,30.9"
+        android:strokeColor="#FFA8D4FF"
+        android:strokeAlpha="0.58"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round" />
+    <!-- Open horological watch ring interrupted cleanly at 12 o'clock -->
+    <path
+        android:pathData="M63.4,40.3 A20,20 0 1,1 44.6,40.3"
+        android:strokeColor="#FF89C2FF"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round" />
+    <!-- 12 o'clock zenith dot -->
+    <path
+        android:fillColor="#FF89C2FF"
+        android:pathData="M54,34.2 A3.8,3.8 0 1,0 54,41.8 A3.8,3.8 0 1,0 54,34.2 Z" />
+    <!-- Crisp vertical minute hand & center pivot -->
+    <path
+        android:pathData="M54,58 L54,45"
+        android:strokeColor="#FFF3F5F8"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFF3F5F8"
+        android:pathData="M54,55.2 A2.8,2.8 0 1,0 54,60.8 A2.8,2.8 0 1,0 54,55.2 Z" />
 </vector>

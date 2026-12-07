@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.hourlychime.R
@@ -22,9 +23,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ChimePlaybackService : Service() {
 
@@ -72,9 +76,7 @@ class ChimePlaybackService : Service() {
         val foregroundStarted = try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
             true
-        } catch (_: IllegalStateException) {
-            false
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
             false
         }
 
@@ -92,25 +94,35 @@ class ChimePlaybackService : Service() {
         playbackJob?.cancel()
         playbackJob = serviceScope.launch {
             try {
+                val startMs = SystemClock.elapsedRealtime()
                 if (vibration != null && vibrationChannel != null) {
                     chimePlayer.vibrate(vibration, vibrationChannel)
                 }
                 if (sound != null && soundStream != null) {
                     chimePlayer.playSound(sound, soundStream, isPreview = false)
                 }
+                if (vibration != null && vibrationChannel != null) {
+                    val targetMs = VibrationPatternSpec.forPattern(vibration).totalDurationMs + 100L
+                    val remainingMs = targetMs - (SystemClock.elapsedRealtime() - startMs)
+                    if (remainingMs > 0L) {
+                        delay(remainingMs)
+                    }
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Throwable) {
                 // Keep service lifecycle safe even if audio playback fails unexpectedly
             } finally {
-                if (ChimeTriggerPolicy.shouldStopForegroundForStartId(startId, latestStartId)) {
-                    ServiceCompat.stopForeground(
-                        this@ChimePlaybackService,
-                        ServiceCompat.STOP_FOREGROUND_REMOVE
-                    )
-                    releaseWakeLockSafely()
+                withContext(NonCancellable + Dispatchers.Main.immediate) {
+                    if (ChimeTriggerPolicy.shouldStopForegroundForStartId(startId, latestStartId)) {
+                        ServiceCompat.stopForeground(
+                            this@ChimePlaybackService,
+                            ServiceCompat.STOP_FOREGROUND_REMOVE
+                        )
+                        releaseWakeLockSafely()
+                    }
+                    stopSelfResult(startId)
                 }
-                stopSelfResult(startId)
             }
         }
 
