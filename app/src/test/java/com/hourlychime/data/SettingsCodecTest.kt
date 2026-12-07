@@ -29,6 +29,8 @@ class SettingsCodecTest {
         assertEquals(ActiveHours(isAllDay = false, startHour = 9, endHour = 22), settings.activeHours)
         assertEquals(ChimeSound.SOFT_BELL, settings.sound)
         assertEquals(VibrationPattern.SINGLE_TAP, settings.vibrationPattern)
+        assertEquals(ChimeSettings.DEFAULT_REPEAT_COUNT, settings.repeatCount)
+        assertEquals(ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS, settings.repeatIntervalMs)
         assertTrue(settings.isEnabled)
     }
 
@@ -85,5 +87,19 @@ class SettingsCodecTest {
         assertEquals(ChimeMode.MUTE, muted.mode)
         assertEquals(ChimeMode.SOUND, muted.lastActiveMode)
         assertFalse(muted.isEnabled)
+    }
+
+    @Test
+    fun repeatCountAndIntervalAreClampedAndSnappedTo100msSteps() {
+        assertEquals(1, SettingsCodec.sanitizeRepeatCount(null))
+        assertEquals(1, SettingsCodec.sanitizeRepeatCount(0))
+        assertEquals(3, SettingsCodec.sanitizeRepeatCount(3))
+        assertEquals(5, SettingsCodec.sanitizeRepeatCount(10))
+
+        assertEquals(300, SettingsCodec.sanitizeRepeatIntervalMs(null))
+        assertEquals(0, SettingsCodec.sanitizeRepeatIntervalMs(-50))
+        assertEquals(200, SettingsCodec.sanitizeRepeatIntervalMs(240))
+        assertEquals(300, SettingsCodec.sanitizeRepeatIntervalMs(260))
+        assertEquals(800, SettingsCodec.sanitizeRepeatIntervalMs(2000))
     }
 }

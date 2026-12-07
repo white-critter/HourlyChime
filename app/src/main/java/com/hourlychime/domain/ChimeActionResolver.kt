@@ -19,19 +19,25 @@ object ChimeActionResolver {
                 sound = settings.sound,
                 soundStream = manualSoundStream(deviceState.ringerState),
                 vibration = null,
-                vibrationChannel = null
+                vibrationChannel = null,
+                repeatCount = settings.repeatCount,
+                repeatIntervalMs = settings.repeatIntervalMs
             )
             ChimeMode.VIBRATE -> ChimeAction.Execute(
                 sound = null,
                 soundStream = null,
                 vibration = settings.vibrationPattern,
-                vibrationChannel = VibrationChannel.ALARM
+                vibrationChannel = VibrationChannel.ALARM,
+                repeatCount = settings.repeatCount,
+                repeatIntervalMs = settings.repeatIntervalMs
             )
             ChimeMode.SOUND_AND_VIBRATE -> ChimeAction.Execute(
                 sound = settings.sound,
                 soundStream = manualSoundStream(deviceState.ringerState),
                 vibration = settings.vibrationPattern,
-                vibrationChannel = VibrationChannel.ALARM
+                vibrationChannel = VibrationChannel.ALARM,
+                repeatCount = settings.repeatCount,
+                repeatIntervalMs = settings.repeatIntervalMs
             )
             ChimeMode.MUTE -> ChimeAction.Skip(SkipReason.MUTED)
         }
@@ -45,13 +51,17 @@ object ChimeActionResolver {
             sound = settings.sound,
             soundStream = SoundStream.NOTIFICATION,
             vibration = null,
-            vibrationChannel = null
+            vibrationChannel = null,
+            repeatCount = settings.repeatCount,
+            repeatIntervalMs = settings.repeatIntervalMs
         )
         RingerState.VIBRATE -> ChimeAction.Execute(
             sound = null,
             soundStream = null,
             vibration = settings.vibrationPattern,
-            vibrationChannel = VibrationChannel.NOTIFICATION
+            vibrationChannel = VibrationChannel.NOTIFICATION,
+            repeatCount = settings.repeatCount,
+            repeatIntervalMs = settings.repeatIntervalMs
         )
         RingerState.SILENT -> ChimeAction.Skip(SkipReason.DEVICE_SILENT)
     }

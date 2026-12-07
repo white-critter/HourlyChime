@@ -1,6 +1,7 @@
 package com.hourlychime.ui
 
 import android.app.Application
+import android.media.AudioManager
 import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -132,9 +133,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onChangeRepeatCount(count: Int) {
+        viewModelScope.launch {
+            repository.setRepeatCount(count)
+        }
+    }
+
+    fun onChangeRepeatIntervalMs(intervalMs: Int) {
+        viewModelScope.launch {
+            repository.setRepeatIntervalMs(intervalMs)
+        }
+    }
+
     fun onSelectSound(sound: ChimeSound) {
         viewModelScope.launch {
             repository.setSound(sound)
+            if (DeviceStateReader.isStreamVolumeZero(appContext, AudioManager.STREAM_MUSIC)) {
+                _snackbarMessages.tryEmit("미디어 볼륨이 0입니다. 기기 볼륨을 올려주세요.")
+            }
             previewJob?.cancel()
             previewJob = launch {
                 _uiState.update { it.copy(previewingSound = sound) }
@@ -200,14 +216,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _snackbarMessages.tryEmit(message)
                 }
                 is ChimeAction.Execute -> {
+                    if (action.sound != null && action.soundStream != null) {
+                        val streamType = if (action.soundStream == SoundStream.NOTIFICATION) {
+                            AudioManager.STREAM_NOTIFICATION
+                        } else {
+                            AudioManager.STREAM_ALARM
+                        }
+                        if (DeviceStateReader.isStreamVolumeZero(appContext, streamType)) {
+                            val streamName = if (streamType == AudioManager.STREAM_NOTIFICATION) {
+                                "알림"
+                            } else {
+                                "알람"
+                            }
+                            _snackbarMessages.tryEmit("${streamName} 볼륨이 0입니다. 기기 볼륨을 올려주세요.")
+                        }
+                    }
                     previewJob?.cancel()
+                    player.stopPreview()
                     previewJob = launch {
-                        if (action.vibration != null && action.vibrationChannel != null) {
-                            player.vibrate(action.vibration, action.vibrationChannel)
-                        }
-                        if (action.sound != null && action.soundStream != null) {
-                            player.playSound(action.sound, action.soundStream, isPreview = false)
-                        }
+                        player.playChime(
+                            sound = action.sound,
+                            soundStream = action.soundStream,
+                            vibration = action.vibration,
+                            vibrationChannel = action.vibrationChannel,
+                            repeatCount = action.repeatCount,
+                            repeatIntervalMs = action.repeatIntervalMs,
+                            isPreview = false,
+                            trackForegroundHandle = true
+                        )
                     }
                 }
             }

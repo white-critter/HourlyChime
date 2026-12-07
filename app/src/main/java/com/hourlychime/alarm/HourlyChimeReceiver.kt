@@ -5,19 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
-import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.hourlychime.data.SettingsRepository
 import com.hourlychime.domain.ChimeAction
 import com.hourlychime.domain.ChimeActionResolver
 import com.hourlychime.playback.ChimePlaybackService
 import com.hourlychime.playback.ChimePlayer
-import com.hourlychime.playback.VibrationPatternSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -93,31 +90,35 @@ class HourlyChimeReceiver : BroadcastReceiver() {
                         sound = sound,
                         soundStream = soundStream,
                         vibration = vibration,
-                        vibrationChannel = vibrationChannel
+                        vibrationChannel = vibrationChannel,
+                        repeatCount = action.repeatCount,
+                        repeatIntervalMs = action.repeatIntervalMs
                     )
                     try {
                         ContextCompat.startForegroundService(appContext, serviceIntent)
                     } catch (_: RuntimeException) {
                         if (vibration != null && vibrationChannel != null) {
-                            player.vibrate(vibration, vibrationChannel)
-                            delay(VibrationPatternSpec.forPattern(vibration).totalDurationMs + 100L)
+                            player.playChime(
+                                sound = null,
+                                soundStream = null,
+                                vibration = vibration,
+                                vibrationChannel = vibrationChannel,
+                                repeatCount = action.repeatCount,
+                                repeatIntervalMs = action.repeatIntervalMs,
+                                isPreview = false
+                            )
                         }
                     }
                 } else {
-                    val startMs = SystemClock.elapsedRealtime()
-                    if (vibration != null && vibrationChannel != null) {
-                        player.vibrate(vibration, vibrationChannel)
-                    }
-                    if (sound != null && soundStream != null) {
-                        player.playSound(sound, soundStream, isPreview = false)
-                    }
-                    if (vibration != null && vibrationChannel != null) {
-                        val targetMs = VibrationPatternSpec.forPattern(vibration).totalDurationMs + 100L
-                        val remainingMs = targetMs - (SystemClock.elapsedRealtime() - startMs)
-                        if (remainingMs > 0L) {
-                            delay(remainingMs)
-                        }
-                    }
+                    player.playChime(
+                        sound = sound,
+                        soundStream = soundStream,
+                        vibration = vibration,
+                        vibrationChannel = vibrationChannel,
+                        repeatCount = action.repeatCount,
+                        repeatIntervalMs = action.repeatIntervalMs,
+                        isPreview = false
+                    )
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -134,6 +135,6 @@ class HourlyChimeReceiver : BroadcastReceiver() {
 
     private companion object {
         const val WAKE_LOCK_TAG = "HourlyChime:Trigger"
-        const val WAKE_LOCK_TIMEOUT_MS = 5_000L
+        const val WAKE_LOCK_TIMEOUT_MS = 10_000L
     }
 }

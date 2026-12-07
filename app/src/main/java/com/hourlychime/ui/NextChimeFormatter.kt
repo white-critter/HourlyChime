@@ -1,5 +1,6 @@
 package com.hourlychime.ui
 
+import com.hourlychime.data.SettingsCodec
 import java.time.Duration
 import java.time.ZonedDateTime
 
@@ -61,6 +62,25 @@ object NextChimeFormatter {
 
     fun hourProgressFraction(now: ZonedDateTime): Float =
         ((now.minute * 60 + now.second).toFloat() / 3600f).coerceIn(0f, 1f)
+
+    fun formatRepeatInterval(intervalMs: Int): String {
+        val safe = SettingsCodec.sanitizeRepeatIntervalMs(intervalMs)
+        return if (safe == 0) {
+            "바로 이어서 (0.0초)"
+        } else {
+            "0.${safe / 100}초"
+        }
+    }
+
+    fun formatRepeatSummary(repeatCount: Int, intervalMs: Int): String {
+        val count = SettingsCodec.sanitizeRepeatCount(repeatCount)
+        val safe = SettingsCodec.sanitizeRepeatIntervalMs(intervalMs)
+        return when {
+            count <= 1 -> "1회 울림"
+            safe == 0 -> "${count}회 · 바로 이어서"
+            else -> "${count}회 · 0.${safe / 100}초 간격"
+        }
+    }
 
     private fun formatPeriodAndHour12(hour24: Int): Pair<String, Int> {
         val period = if (hour24 < 12) "오전" else "오후"

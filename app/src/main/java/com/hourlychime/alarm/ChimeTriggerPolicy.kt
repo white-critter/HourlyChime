@@ -81,4 +81,10 @@ object DeviceStateReader {
             isInCall = isInCall
         )
     }
+
+    fun isStreamVolumeZero(context: Context, audioStreamType: Int): Boolean {
+        val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
+            ?: return false
+        return audioManager.getStreamVolume(audioStreamType) == 0
+    }
 }

@@ -114,4 +114,15 @@ class NextChimeFormatterTest {
         assertEquals(0.5f, NextChimeFormatter.hourProgressFraction(ZonedDateTime.of(2026, 12, 7, 21, 30, 0, 0, seoulZone)), 0.0001f)
         assertEquals(0.9997f, NextChimeFormatter.hourProgressFraction(ZonedDateTime.of(2026, 12, 7, 21, 59, 59, 0, seoulZone)), 0.001f)
     }
+
+    @Test
+    fun formatsRepeatIntervalAndSummary() {
+        assertEquals("바로 이어서 (0.0초)", NextChimeFormatter.formatRepeatInterval(0))
+        assertEquals("0.3초", NextChimeFormatter.formatRepeatInterval(300))
+        assertEquals("0.8초", NextChimeFormatter.formatRepeatInterval(800))
+
+        assertEquals("1회 울림", NextChimeFormatter.formatRepeatSummary(1, 300))
+        assertEquals("3회 · 바로 이어서", NextChimeFormatter.formatRepeatSummary(3, 0))
+        assertEquals("5회 · 0.3초 간격", NextChimeFormatter.formatRepeatSummary(5, 300))
+    }
 }

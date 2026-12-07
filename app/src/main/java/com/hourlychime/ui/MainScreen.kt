@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -45,6 +46,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -57,6 +60,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,7 +83,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.hourlychime.data.SettingsCodec
 import com.hourlychime.domain.ChimeMode
+import com.hourlychime.domain.ChimeSettings
 import com.hourlychime.domain.ChimeSound
 import com.hourlychime.domain.DeviceAudioState
 import com.hourlychime.domain.RingerState
@@ -90,6 +96,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private enum class HourPickerTarget {
@@ -109,6 +116,8 @@ fun MainScreen(
     onChangeEndHour: (Int) -> Unit,
     onSelectSound: (ChimeSound) -> Unit,
     onSelectVibrationPattern: (VibrationPattern) -> Unit,
+    onChangeRepeatCount: (Int) -> Unit,
+    onChangeRepeatIntervalMs: (Int) -> Unit,
     onTestCurrentSettings: () -> Unit,
     onDeviceStatusClick: () -> Unit
 ) {
@@ -214,6 +223,13 @@ fun MainScreen(
                 selectedPattern = uiState.settings.vibrationPattern,
                 previewingVibration = uiState.previewingVibration,
                 onSelectPattern = onSelectVibrationPattern
+            )
+
+            RepeatSection(
+                repeatCount = uiState.settings.repeatCount,
+                repeatIntervalMs = uiState.settings.repeatIntervalMs,
+                onChangeRepeatCount = onChangeRepeatCount,
+                onChangeRepeatIntervalMs = onChangeRepeatIntervalMs
             )
 
             Column(
@@ -1148,6 +1164,162 @@ private fun VibrationTile(
                     color = if (selected) NocturnePalette.AccentSecondary else NocturnePalette.Secondary
                 )
             )
+        }
+    }
+}
+
+@Composable
+private fun RepeatSection(
+    repeatCount: Int,
+    repeatIntervalMs: Int,
+    onChangeRepeatCount: (Int) -> Unit,
+    onChangeRepeatIntervalMs: (Int) -> Unit
+) {
+    val sanitizedCount = SettingsCodec.sanitizeRepeatCount(repeatCount)
+    val sanitizedIntervalMs = SettingsCodec.sanitizeRepeatIntervalMs(repeatIntervalMs)
+    var sliderStep by remember(sanitizedIntervalMs) {
+        mutableIntStateOf(sanitizedIntervalMs / ChimeSettings.REPEAT_INTERVAL_STEP_MS)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = NocturnePalette.Surface,
+        border = BorderStroke(1.dp, NocturnePalette.RimBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "반복 울림",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NocturnePalette.Ink
+                )
+                Text(
+                    text = NextChimeFormatter.formatRepeatSummary(
+                        repeatCount = sanitizedCount,
+                        intervalMs = sliderStep * ChimeSettings.REPEAT_INTERVAL_STEP_MS
+                    ),
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                        color = NocturnePalette.Accent
+                    )
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (count in ChimeSettings.MIN_REPEAT_COUNT..ChimeSettings.MAX_REPEAT_COUNT) {
+                    val selected = count == sanitizedCount
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) NocturnePalette.Accent else NocturnePalette.Subtle,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (selected) NocturnePalette.Accent else NocturnePalette.RimBorder
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onChangeRepeatCount(count) }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${count}회",
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFeatureSettings = "tnum",
+                                    color = if (selected) NocturnePalette.OnAccent else NocturnePalette.Ink
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = sanitizedCount > 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "반복 간격",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NocturnePalette.Secondary
+                        )
+                        Text(
+                            text = NextChimeFormatter.formatRepeatInterval(
+                                sliderStep * ChimeSettings.REPEAT_INTERVAL_STEP_MS
+                            ),
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                                color = NocturnePalette.Accent
+                            )
+                        )
+                    }
+
+                    Slider(
+                        value = sliderStep.toFloat(),
+                        onValueChange = { raw ->
+                            sliderStep = raw.roundToInt().coerceIn(0, 8)
+                        },
+                        onValueChangeFinished = {
+                            onChangeRepeatIntervalMs(sliderStep * ChimeSettings.REPEAT_INTERVAL_STEP_MS)
+                        },
+                        valueRange = 0f..8f,
+                        steps = 7,
+                        colors = SliderDefaults.colors(
+                            thumbColor = NocturnePalette.Accent,
+                            activeTrackColor = NocturnePalette.Accent,
+                            inactiveTrackColor = NocturnePalette.Subtle,
+                            activeTickColor = NocturnePalette.OnAccent.copy(alpha = 0.6f),
+                            inactiveTickColor = NocturnePalette.Secondary.copy(alpha = 0.4f)
+                        )
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        listOf("0.0초", "0.4초", "0.8초").forEach { tick ->
+                            Text(
+                                text = tick,
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = NocturnePalette.Secondary
+                                )
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "설정한 횟수와 간격은 시보음과 진동에 함께 적용되며, 하단 테스트로 바로 확인할 수 있습니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NocturnePalette.Secondary
+                    )
+                }
+            }
         }
     }
 }

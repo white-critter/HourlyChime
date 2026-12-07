@@ -156,4 +156,20 @@ class ChimeActionResolverTest {
             ChimeActionResolver.resolve(settings, DeviceAudioState(RingerState.SILENT, false, false))
         )
     }
+
+    @Test
+    fun repeatSettingsPropagateToResolvedExecuteAction() {
+        val settings = baseSettings(ChimeMode.SOUND_AND_VIBRATE).copy(
+            repeatCount = 4,
+            repeatIntervalMs = 500
+        )
+
+        val action = ChimeActionResolver.resolve(
+            settings,
+            DeviceAudioState(RingerState.NORMAL, isDndActive = false, isInCall = false)
+        ) as ChimeAction.Execute
+
+        assertEquals(4, action.repeatCount)
+        assertEquals(500, action.repeatIntervalMs)
+    }
 }

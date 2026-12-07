@@ -49,10 +49,22 @@ data class ChimeSettings(
     val lastActiveMode: ChimeMode = ChimeMode.FOLLOW_SYSTEM,
     val activeHours: ActiveHours = ActiveHours(),
     val sound: ChimeSound = ChimeSound.SOFT_BELL,
-    val vibrationPattern: VibrationPattern = VibrationPattern.SINGLE_TAP
+    val vibrationPattern: VibrationPattern = VibrationPattern.SINGLE_TAP,
+    val repeatCount: Int = DEFAULT_REPEAT_COUNT,
+    val repeatIntervalMs: Int = DEFAULT_REPEAT_INTERVAL_MS
 ) {
     val isEnabled: Boolean
         get() = mode != ChimeMode.MUTE
+
+    companion object {
+        const val MIN_REPEAT_COUNT = 1
+        const val MAX_REPEAT_COUNT = 5
+        const val DEFAULT_REPEAT_COUNT = 1
+        const val MIN_REPEAT_INTERVAL_MS = 0
+        const val MAX_REPEAT_INTERVAL_MS = 800
+        const val REPEAT_INTERVAL_STEP_MS = 100
+        const val DEFAULT_REPEAT_INTERVAL_MS = 300
+    }
 }
 
 enum class RingerState {
@@ -89,7 +101,9 @@ sealed interface ChimeAction {
         val sound: ChimeSound?,
         val soundStream: SoundStream?,
         val vibration: VibrationPattern?,
-        val vibrationChannel: VibrationChannel?
+        val vibrationChannel: VibrationChannel?,
+        val repeatCount: Int = ChimeSettings.DEFAULT_REPEAT_COUNT,
+        val repeatIntervalMs: Int = ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS
     ) : ChimeAction
 
     data class Skip(val reason: SkipReason) : ChimeAction

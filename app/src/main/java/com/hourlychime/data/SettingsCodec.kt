@@ -15,7 +15,9 @@ object SettingsCodec {
         startHour: Int?,
         endHour: Int?,
         soundName: String?,
-        vibrationName: String?
+        vibrationName: String?,
+        repeatCount: Int? = null,
+        repeatIntervalMs: Int? = null
     ): ChimeSettings {
         val mode = parseEnum<ChimeMode>(modeName) ?: ChimeMode.FOLLOW_SYSTEM
         val parsedLastActive = parseEnum<ChimeMode>(lastActiveModeName)
@@ -37,8 +39,26 @@ object SettingsCodec {
             lastActiveMode = lastActiveMode,
             activeHours = activeHours,
             sound = sound,
-            vibrationPattern = vibration
+            vibrationPattern = vibration,
+            repeatCount = sanitizeRepeatCount(repeatCount),
+            repeatIntervalMs = sanitizeRepeatIntervalMs(repeatIntervalMs)
         )
+    }
+
+    fun sanitizeRepeatCount(count: Int?): Int =
+        (count ?: ChimeSettings.DEFAULT_REPEAT_COUNT).coerceIn(
+            ChimeSettings.MIN_REPEAT_COUNT,
+            ChimeSettings.MAX_REPEAT_COUNT
+        )
+
+    fun sanitizeRepeatIntervalMs(intervalMs: Int?): Int {
+        if (intervalMs == null) return ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS
+        val clamped = intervalMs.coerceIn(
+            ChimeSettings.MIN_REPEAT_INTERVAL_MS,
+            ChimeSettings.MAX_REPEAT_INTERVAL_MS
+        )
+        val step = ChimeSettings.REPEAT_INTERVAL_STEP_MS
+        return ((clamped + step / 2) / step) * step
     }
 
     fun withEnabled(current: ChimeSettings, enabled: Boolean): ChimeSettings {

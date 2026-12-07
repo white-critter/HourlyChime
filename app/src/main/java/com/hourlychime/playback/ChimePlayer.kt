@@ -9,6 +9,8 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.hourlychime.data.SettingsCodec
+import com.hourlychime.domain.ChimeSettings
 import com.hourlychime.domain.ChimeSound
 import com.hourlychime.domain.SoundStream
 import com.hourlychime.domain.VibrationChannel
@@ -30,74 +32,172 @@ class ChimePlayer(context: Context) {
         sound: ChimeSound,
         stream: SoundStream,
         isPreview: Boolean = false
+    ) {
+        playChime(
+            sound = sound,
+            soundStream = stream,
+            vibration = null,
+            vibrationChannel = null,
+            repeatCount = 1,
+            repeatIntervalMs = 0,
+            isPreview = isPreview
+        )
+    }
+
+    suspend fun playChime(
+        sound: ChimeSound?,
+        soundStream: SoundStream?,
+        vibration: VibrationPattern?,
+        vibrationChannel: VibrationChannel?,
+        repeatCount: Int = ChimeSettings.DEFAULT_REPEAT_COUNT,
+        repeatIntervalMs: Int = ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS,
+        isPreview: Boolean = false,
+        trackForegroundHandle: Boolean = isPreview
     ) = withContext(Dispatchers.Default) {
-        if (isPreview) {
+        val safeRepeats = SettingsCodec.sanitizeRepeatCount(repeatCount)
+        val safeIntervalMs = SettingsCodec.sanitizeRepeatIntervalMs(repeatIntervalMs)
+
+        if (trackForegroundHandle) {
             stopPreview()
         }
 
-        val pcm = ChimeToneGenerator.generatePcm(sound)
-        if (pcm.isEmpty()) return@withContext
-
-        val usage = when {
-            isPreview -> AudioAttributes.USAGE_MEDIA
-            stream == SoundStream.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
-            else -> AudioAttributes.USAGE_ALARM
-        }
-        val gain = when {
-            isPreview -> 1.0f
-            stream == SoundStream.ALARM_GENTLE -> 0.5f
-            else -> 1.0f
+        val hasVibration = vibration != null && vibrationChannel != null
+        val vibrationDurationMs = if (hasVibration) {
+            VibrationPatternSpec.forPattern(vibration).totalDurationMs
+        } else {
+            0L
         }
 
-        val attributes = AudioAttributes.Builder()
-            .setUsage(usage)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        var track: AudioTrack? = null
+        var soundDurationMs = 0L
 
-        val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(ChimeToneGenerator.DEFAULT_SAMPLE_RATE_HZ)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-            .build()
+        if (sound != null && soundStream != null) {
+            val pcm = ChimeToneGenerator.generatePcm(sound)
+            if (pcm.isNotEmpty()) {
+                val usage = when {
+                    isPreview -> AudioAttributes.USAGE_MEDIA
+                    soundStream == SoundStream.NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
+                    else -> AudioAttributes.USAGE_ALARM
+                }
+                val gain = when {
+                    isPreview -> 1.0f
+                    soundStream == SoundStream.ALARM_GENTLE -> 0.5f
+                    else -> 1.0f
+                }
 
-        val bufferSize = pcm.size * Short.SIZE_BYTES
-        val track = try {
-            AudioTrack.Builder()
-                .setAudioAttributes(attributes)
-                .setAudioFormat(format)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(bufferSize)
-                .build()
-        } catch (_: Exception) {
-            return@withContext
-        }
+                val attributes = AudioAttributes.Builder()
+                    .setUsage(usage)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
 
-        if (isPreview) {
-            synchronized(previewLock) {
-                activePreviewTrack = track
+                val format = AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(ChimeToneGenerator.DEFAULT_SAMPLE_RATE_HZ)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+
+                val bufferSize = pcm.size * Short.SIZE_BYTES
+                val created = try {
+                    AudioTrack.Builder()
+                        .setAudioAttributes(attributes)
+                        .setAudioFormat(format)
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .setBufferSizeInBytes(bufferSize)
+                        .build()
+                } catch (_: Exception) {
+                    null
+                }
+
+                if (created != null) {
+                    if (trackForegroundHandle) {
+                        synchronized(previewLock) {
+                            activePreviewTrack = created
+                        }
+                    }
+
+                    val readyToPlay = try {
+                        if (!ChimePlayerPolicy.isReadyForStaticWrite(created.state)) {
+                            false
+                        } else {
+                            val written = created.write(pcm, 0, pcm.size)
+                            if (!ChimePlayerPolicy.isReadyForPlay(created.state, written)) {
+                                false
+                            } else {
+                                created.setVolume(gain.coerceIn(0f, AudioTrack.getMaxVolume()))
+                                true
+                            }
+                        }
+                    } catch (_: Exception) {
+                        false
+                    }
+
+                    if (readyToPlay) {
+                        track = created
+                        soundDurationMs = ChimeToneGenerator.durationMs(sound)
+                    } else {
+                        if (trackForegroundHandle) {
+                            synchronized(previewLock) {
+                                if (activePreviewTrack === created) {
+                                    activePreviewTrack = null
+                                }
+                            }
+                        }
+                        safeReleaseTrack(created)
+                    }
+                }
             }
         }
 
+        if (track == null && !hasVibration) return@withContext
+
         try {
-            if (track.state != AudioTrack.STATE_INITIALIZED) return@withContext
-            val written = track.write(pcm, 0, pcm.size)
-            if (written <= 0) return@withContext
-            track.setVolume(gain)
-            track.play()
-            delay(ChimeToneGenerator.durationMs(sound) + 120L)
+            for (index in 0 until safeRepeats) {
+                if (index > 0) {
+                    delay(
+                        ChimePlayerPolicy.interStrikeGapMs(
+                            intervalMs = safeIntervalMs,
+                            soundIncluded = track != null
+                        )
+                    )
+                }
+
+                if (hasVibration) {
+                    vibrate(vibration!!, vibrationChannel!!, isPreview = isPreview)
+                }
+
+                if (track != null) {
+                    if (index > 0) {
+                        track.stop()
+                        val reloadResult = track.reloadStaticData()
+                        if (reloadResult != AudioTrack.SUCCESS) break
+                    }
+                    track.play()
+                }
+
+                val waitMs = ChimePlayerPolicy.strikeWaitMs(
+                    soundDurationMs = soundDurationMs,
+                    vibrationDurationMs = vibrationDurationMs,
+                    isLastStrike = index == safeRepeats - 1
+                )
+                if (waitMs > 0L) {
+                    delay(waitMs)
+                }
+            }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
             // AudioTrack playback failed safely without crashing caller
         } finally {
-            if (isPreview) {
-                synchronized(previewLock) {
-                    if (activePreviewTrack === track) {
-                        activePreviewTrack = null
+            if (track != null) {
+                if (trackForegroundHandle) {
+                    synchronized(previewLock) {
+                        if (activePreviewTrack === track) {
+                            activePreviewTrack = null
+                        }
                     }
                 }
+                safeReleaseTrack(track)
             }
-            safeReleaseTrack(track)
         }
     }
 
@@ -109,6 +209,15 @@ class ChimePlayer(context: Context) {
         }
         if (trackToStop != null) {
             safeReleaseTrack(trackToStop)
+        }
+        cancelVibration()
+    }
+
+    fun cancelVibration() {
+        try {
+            resolveVibrator()?.cancel()
+        } catch (_: Exception) {
+            // Ignore vibrator cancel errors
         }
     }
 

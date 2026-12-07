@@ -81,6 +81,16 @@ class SettingsRepository(context: Context) {
     suspend fun setVibrationPattern(pattern: VibrationPattern): ChimeSettings =
         updateSettings { current -> current.copy(vibrationPattern = pattern) }
 
+    suspend fun setRepeatCount(count: Int): ChimeSettings =
+        updateSettings { current ->
+            current.copy(repeatCount = SettingsCodec.sanitizeRepeatCount(count))
+        }
+
+    suspend fun setRepeatIntervalMs(intervalMs: Int): ChimeSettings =
+        updateSettings { current ->
+            current.copy(repeatIntervalMs = SettingsCodec.sanitizeRepeatIntervalMs(intervalMs))
+        }
+
     private suspend fun updateSettings(
         transform: (ChimeSettings) -> ChimeSettings
     ): ChimeSettings {
@@ -99,7 +109,9 @@ class SettingsRepository(context: Context) {
         startHour = safePref(prefs, KEY_START_HOUR),
         endHour = safePref(prefs, KEY_END_HOUR),
         soundName = safePref(prefs, KEY_SOUND),
-        vibrationName = safePref(prefs, KEY_VIBRATION)
+        vibrationName = safePref(prefs, KEY_VIBRATION),
+        repeatCount = safePref(prefs, KEY_REPEAT_COUNT),
+        repeatIntervalMs = safePref(prefs, KEY_REPEAT_INTERVAL_MS)
     )
 
     private fun <T> safePref(prefs: Preferences, key: Preferences.Key<T>): T? = try {
@@ -116,6 +128,8 @@ class SettingsRepository(context: Context) {
         prefs[KEY_END_HOUR] = settings.activeHours.endHour
         prefs[KEY_SOUND] = settings.sound.name
         prefs[KEY_VIBRATION] = settings.vibrationPattern.name
+        prefs[KEY_REPEAT_COUNT] = settings.repeatCount
+        prefs[KEY_REPEAT_INTERVAL_MS] = settings.repeatIntervalMs
     }
 
     private companion object {
@@ -126,5 +140,7 @@ class SettingsRepository(context: Context) {
         val KEY_END_HOUR = intPreferencesKey("end_hour")
         val KEY_SOUND = stringPreferencesKey("sound")
         val KEY_VIBRATION = stringPreferencesKey("vibration")
+        val KEY_REPEAT_COUNT = intPreferencesKey("repeat_count")
+        val KEY_REPEAT_INTERVAL_MS = intPreferencesKey("repeat_interval_ms")
     }
 }
