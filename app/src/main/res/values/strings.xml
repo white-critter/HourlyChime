@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">정각 시보</string>
+    <string name="chime_service_channel_name">정각 시보 재생</string>
 </resources>
