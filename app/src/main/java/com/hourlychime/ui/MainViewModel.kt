@@ -42,8 +42,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val scheduler = ChimeScheduler(appContext)
     private val player = ChimePlayer(appContext)
     private val powerManager = appContext.getSystemService(PowerManager::class.java)
+    private val hasAmplitudeControl = player.hasAmplitudeControl()
 
-    private val _uiState = MutableStateFlow(MainUiState())
+    private val _uiState = MutableStateFlow(
+        MainUiState(hasAmplitudeControl = hasAmplitudeControl)
+    )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -85,18 +88,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     nextTrigger = nextTrigger,
                     now = now
                 ),
-                heroTimeLabel = NextChimeFormatter.formatHeroTime(
-                    isEnabled = state.settings.isEnabled,
-                    canScheduleExactAlarms = state.canScheduleExactAlarms,
-                    nextTrigger = nextTrigger
-                ),
-                countdownLabel = NextChimeFormatter.formatCountdown(
+                hero = NextChimeFormatter.hero(
                     isEnabled = state.settings.isEnabled,
                     canScheduleExactAlarms = state.canScheduleExactAlarms,
                     nextTrigger = nextTrigger,
                     now = now
                 ),
-                hourProgress = NextChimeFormatter.hourProgressFraction(now),
+                hourProgress = NextChimeFormatter.dialProgress(now, nextTrigger),
                 nextTriggerHour = nextTrigger?.hour,
                 deviceState = deviceState
             )
@@ -167,20 +165,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onSelectVibrationPattern(pattern: VibrationPattern) {
         viewModelScope.launch {
-            repository.setVibrationPattern(pattern)
-            player.vibrate(pattern, VibrationChannel.NOTIFICATION, isPreview = true)
-            vibrationFeedbackJob?.cancel()
-            vibrationFeedbackJob = launch {
-                _uiState.update { it.copy(previewingVibration = pattern) }
-                try {
-                    delay(VibrationPatternSpec.forPattern(pattern).totalDurationMs.coerceAtLeast(300L))
-                } finally {
-                    _uiState.update { state ->
-                        if (state.previewingVibration == pattern) {
-                            state.copy(previewingVibration = null)
-                        } else {
-                            state
-                        }
+            val updated = repository.setVibrationPattern(pattern)
+            previewVibration(updated.vibrationPattern, updated.vibrationIntensity)
+        }
+    }
+
+    fun onChangeVibrationIntensity(intensity: Int) {
+        viewModelScope.launch {
+            val updated = repository.setVibrationIntensity(intensity)
+            previewVibration(updated.vibrationPattern, updated.vibrationIntensity)
+        }
+    }
+
+    private fun previewVibration(pattern: VibrationPattern, intensity: Int) {
+        player.vibrate(
+            pattern = pattern,
+            channel = VibrationChannel.NOTIFICATION,
+            intensity = intensity,
+            isPreview = true
+        )
+        vibrationFeedbackJob?.cancel()
+        vibrationFeedbackJob = viewModelScope.launch {
+            _uiState.update { it.copy(previewingVibration = pattern) }
+            try {
+                val durationMs = VibrationPatternSpec.forPattern(pattern, intensity)
+                    .durationMs(hasAmplitudeControl)
+                delay(durationMs.coerceAtLeast(300L))
+            } finally {
+                _uiState.update { state ->
+                    if (state.previewingVibration == pattern) {
+                        state.copy(previewingVibration = null)
+                    } else {
+                        state
                     }
                 }
             }
@@ -241,6 +257,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             vibrationChannel = action.vibrationChannel,
                             repeatCount = action.repeatCount,
                             repeatIntervalMs = action.repeatIntervalMs,
+                            vibrationIntensity = action.vibrationIntensity,
                             isPreview = false,
                             trackForegroundHandle = true
                         )
@@ -288,18 +305,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     nextTrigger = nextTrigger,
                     now = now
                 ),
-                heroTimeLabel = NextChimeFormatter.formatHeroTime(
-                    isEnabled = settings.isEnabled,
-                    canScheduleExactAlarms = effectiveCanExact,
-                    nextTrigger = nextTrigger
-                ),
-                countdownLabel = NextChimeFormatter.formatCountdown(
+                hero = NextChimeFormatter.hero(
                     isEnabled = settings.isEnabled,
                     canScheduleExactAlarms = effectiveCanExact,
                     nextTrigger = nextTrigger,
                     now = now
                 ),
-                hourProgress = NextChimeFormatter.hourProgressFraction(now),
+                hourProgress = NextChimeFormatter.dialProgress(now, nextTrigger),
                 nextTriggerHour = nextTrigger?.hour,
                 deviceState = deviceState
             )

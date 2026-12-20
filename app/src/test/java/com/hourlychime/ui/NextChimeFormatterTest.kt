@@ -88,16 +88,46 @@ class NextChimeFormatterTest {
     }
 
     @Test
-    fun formatsHeroTimeAndCountdownAcrossStates() {
+    fun formatsHeroDisplayAndCountdownAcrossStates() {
         val now = ZonedDateTime.of(2026, 12, 7, 21, 22, 10, 0, seoulZone)
         val next22 = ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, seoulZone)
         val next09 = ZonedDateTime.of(2026, 12, 8, 9, 0, 0, 0, seoulZone)
         val next23 = ZonedDateTime.of(2026, 12, 7, 23, 0, 0, 0, seoulZone)
 
-        assertEquals("꺼짐", NextChimeFormatter.formatHeroTime(false, true, null))
-        assertEquals("권한 필요", NextChimeFormatter.formatHeroTime(true, false, null))
-        assertEquals("오후 10:00", NextChimeFormatter.formatHeroTime(true, true, next22))
-        assertEquals("오전 9:00", NextChimeFormatter.formatHeroTime(true, true, next09))
+        val off = NextChimeFormatter.hero(false, true, null, now)
+        assertEquals("꺼짐", off.primary)
+        assertEquals(null, off.period)
+        assertEquals(false, off.isScheduled)
+
+        val noPermission = NextChimeFormatter.hero(true, false, next22, now)
+        assertEquals("권한 필요", noPermission.primary)
+        assertEquals(false, noPermission.isScheduled)
+
+        val today = NextChimeFormatter.hero(true, true, next22, now)
+        assertEquals(
+            HeroDisplay(
+                overline = "다음 시보",
+                period = "오후",
+                primary = "10:00",
+                caption = "38분 뒤",
+                isScheduled = true
+            ),
+            today
+        )
+
+        val tomorrow = NextChimeFormatter.hero(true, true, next09, now)
+        assertEquals("내일 시보", tomorrow.overline)
+        assertEquals("오전", tomorrow.period)
+        assertEquals("9:00", tomorrow.primary)
+        assertEquals("11시간 38분 뒤", tomorrow.caption)
+
+        val later = NextChimeFormatter.hero(
+            true,
+            true,
+            ZonedDateTime.of(2026, 12, 9, 9, 0, 0, 0, seoulZone),
+            now
+        )
+        assertEquals("12/9 시보", later.overline)
 
         assertEquals("꺼져 있음", NextChimeFormatter.formatCountdown(false, true, null, now))
         assertEquals("권한 허용 필요", NextChimeFormatter.formatCountdown(true, false, null, now))
@@ -124,5 +154,30 @@ class NextChimeFormatterTest {
         assertEquals("1회 울림", NextChimeFormatter.formatRepeatSummary(1, 300))
         assertEquals("3회 · 바로 이어서", NextChimeFormatter.formatRepeatSummary(3, 0))
         assertEquals("5회 · 0.3초 간격", NextChimeFormatter.formatRepeatSummary(5, 300))
+    }
+
+    @Test
+    fun namesEveryVibrationIntensityLevel() {
+        assertEquals("아주 약하게", NextChimeFormatter.formatVibrationIntensity(1))
+        assertEquals("약하게", NextChimeFormatter.formatVibrationIntensity(2))
+        assertEquals("보통", NextChimeFormatter.formatVibrationIntensity(3))
+        assertEquals("강하게", NextChimeFormatter.formatVibrationIntensity(4))
+        assertEquals("아주 강하게", NextChimeFormatter.formatVibrationIntensity(5))
+        assertEquals("아주 약하게", NextChimeFormatter.formatVibrationIntensity(-1))
+        assertEquals("아주 강하게", NextChimeFormatter.formatVibrationIntensity(9))
+    }
+
+    @Test
+    fun dialFillsOnlyWhenTheUpcomingHourActuallyChimes() {
+        val now = ZonedDateTime.of(2026, 12, 7, 21, 30, 0, 0, seoulZone)
+        val next22 = ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, seoulZone)
+        val next09 = ZonedDateTime.of(2026, 12, 8, 9, 0, 0, 0, seoulZone)
+
+        assertEquals(0.5f, NextChimeFormatter.dialProgress(now, next22), 0.0001f)
+        assertEquals(0f, NextChimeFormatter.dialProgress(now, next09), 0.0001f)
+        assertEquals(0f, NextChimeFormatter.dialProgress(now, null), 0.0001f)
+
+        val onTheHour = ZonedDateTime.of(2026, 12, 7, 21, 0, 0, 0, seoulZone)
+        assertEquals(0f, NextChimeFormatter.dialProgress(onTheHour, next22), 0.0001f)
     }
 }

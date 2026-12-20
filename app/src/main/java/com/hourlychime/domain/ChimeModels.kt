@@ -50,6 +50,7 @@ data class ChimeSettings(
     val activeHours: ActiveHours = ActiveHours(),
     val sound: ChimeSound = ChimeSound.SOFT_BELL,
     val vibrationPattern: VibrationPattern = VibrationPattern.SINGLE_TAP,
+    val vibrationIntensity: Int = DEFAULT_VIBRATION_INTENSITY,
     val repeatCount: Int = DEFAULT_REPEAT_COUNT,
     val repeatIntervalMs: Int = DEFAULT_REPEAT_INTERVAL_MS
 ) {
@@ -57,6 +58,10 @@ data class ChimeSettings(
         get() = mode != ChimeMode.MUTE
 
     companion object {
+        /** 진동 세기 단계. 기본값(3)은 세기 설정 도입 이전의 진동과 동일하다. */
+        const val MIN_VIBRATION_INTENSITY = 1
+        const val MAX_VIBRATION_INTENSITY = 5
+        const val DEFAULT_VIBRATION_INTENSITY = 3
         const val MIN_REPEAT_COUNT = 1
         const val MAX_REPEAT_COUNT = 5
         const val DEFAULT_REPEAT_COUNT = 1
@@ -103,7 +108,8 @@ sealed interface ChimeAction {
         val vibration: VibrationPattern?,
         val vibrationChannel: VibrationChannel?,
         val repeatCount: Int = ChimeSettings.DEFAULT_REPEAT_COUNT,
-        val repeatIntervalMs: Int = ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS
+        val repeatIntervalMs: Int = ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS,
+        val vibrationIntensity: Int = ChimeSettings.DEFAULT_VIBRATION_INTENSITY
     ) : ChimeAction
 
     data class Skip(val reason: SkipReason) : ChimeAction

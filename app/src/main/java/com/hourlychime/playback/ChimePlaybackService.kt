@@ -70,6 +70,12 @@ class ChimePlaybackService : Service() {
         val repeatIntervalMs = SettingsCodec.sanitizeRepeatIntervalMs(
             intent?.getIntExtra(EXTRA_REPEAT_INTERVAL_MS, ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS)
         )
+        val vibrationIntensity = SettingsCodec.sanitizeVibrationIntensity(
+            intent?.getIntExtra(
+                EXTRA_VIBRATION_INTENSITY,
+                ChimeSettings.DEFAULT_VIBRATION_INTENSITY
+            )
+        )
 
         ensureSilentChannel()
         val notification = buildDeferredNotification()
@@ -88,7 +94,7 @@ class ChimePlaybackService : Service() {
 
         if (!foregroundStarted) {
             if (vibration != null && vibrationChannel != null) {
-                chimePlayer.vibrate(vibration, vibrationChannel)
+                chimePlayer.vibrate(vibration, vibrationChannel, vibrationIntensity)
             }
             if (ChimeTriggerPolicy.shouldStopForegroundForStartId(startId, latestStartId)) {
                 releaseWakeLockSafely()
@@ -107,6 +113,7 @@ class ChimePlaybackService : Service() {
                     vibrationChannel = vibrationChannel,
                     repeatCount = repeatCount,
                     repeatIntervalMs = repeatIntervalMs,
+                    vibrationIntensity = vibrationIntensity,
                     isPreview = false
                 )
             } catch (ce: CancellationException) {
@@ -189,6 +196,7 @@ class ChimePlaybackService : Service() {
         private const val EXTRA_VIBRATION_CHANNEL = "extra_vibration_channel"
         private const val EXTRA_REPEAT_COUNT = "extra_repeat_count"
         private const val EXTRA_REPEAT_INTERVAL_MS = "extra_repeat_interval_ms"
+        private const val EXTRA_VIBRATION_INTENSITY = "extra_vibration_intensity"
 
         fun createIntent(
             context: Context,
@@ -197,7 +205,8 @@ class ChimePlaybackService : Service() {
             vibration: VibrationPattern?,
             vibrationChannel: VibrationChannel?,
             repeatCount: Int = ChimeSettings.DEFAULT_REPEAT_COUNT,
-            repeatIntervalMs: Int = ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS
+            repeatIntervalMs: Int = ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS,
+            vibrationIntensity: Int = ChimeSettings.DEFAULT_VIBRATION_INTENSITY
         ): Intent = Intent(context, ChimePlaybackService::class.java).apply {
             putExtra(EXTRA_SOUND, sound.name)
             putExtra(EXTRA_SOUND_STREAM, soundStream.name)
@@ -209,6 +218,10 @@ class ChimePlaybackService : Service() {
             if (vibration != null && vibrationChannel != null) {
                 putExtra(EXTRA_VIBRATION, vibration.name)
                 putExtra(EXTRA_VIBRATION_CHANNEL, vibrationChannel.name)
+                putExtra(
+                    EXTRA_VIBRATION_INTENSITY,
+                    SettingsCodec.sanitizeVibrationIntensity(vibrationIntensity)
+                )
             }
         }
     }

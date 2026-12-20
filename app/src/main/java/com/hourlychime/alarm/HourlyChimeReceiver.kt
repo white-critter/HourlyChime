@@ -92,7 +92,8 @@ class HourlyChimeReceiver : BroadcastReceiver() {
                         vibration = vibration,
                         vibrationChannel = vibrationChannel,
                         repeatCount = action.repeatCount,
-                        repeatIntervalMs = action.repeatIntervalMs
+                        repeatIntervalMs = action.repeatIntervalMs,
+                        vibrationIntensity = action.vibrationIntensity
                     )
                     try {
                         ContextCompat.startForegroundService(appContext, serviceIntent)
@@ -105,6 +106,7 @@ class HourlyChimeReceiver : BroadcastReceiver() {
                                 vibrationChannel = vibrationChannel,
                                 repeatCount = action.repeatCount,
                                 repeatIntervalMs = action.repeatIntervalMs,
+                                vibrationIntensity = action.vibrationIntensity,
                                 isPreview = false
                             )
                         }
@@ -117,6 +119,7 @@ class HourlyChimeReceiver : BroadcastReceiver() {
                         vibrationChannel = vibrationChannel,
                         repeatCount = action.repeatCount,
                         repeatIntervalMs = action.repeatIntervalMs,
+                        vibrationIntensity = action.vibrationIntensity,
                         isPreview = false
                     )
                 }

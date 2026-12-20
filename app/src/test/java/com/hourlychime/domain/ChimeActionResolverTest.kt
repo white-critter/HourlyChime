@@ -172,4 +172,23 @@ class ChimeActionResolverTest {
         assertEquals(4, action.repeatCount)
         assertEquals(500, action.repeatIntervalMs)
     }
+
+    @Test
+    fun vibrationIntensityPropagatesInEveryVibratingPath() {
+        val vibratingCases = listOf(
+            ChimeMode.FOLLOW_SYSTEM to RingerState.VIBRATE,
+            ChimeMode.VIBRATE to RingerState.SILENT,
+            ChimeMode.SOUND_AND_VIBRATE to RingerState.NORMAL
+        )
+
+        vibratingCases.forEach { (mode, ringer) ->
+            val action = ChimeActionResolver.resolve(
+                baseSettings(mode).copy(vibrationIntensity = 5),
+                DeviceAudioState(ringer, isDndActive = false, isInCall = false)
+            ) as ChimeAction.Execute
+
+            assertEquals("$mode should vibrate", VibrationPattern.SINGLE_TAP, action.vibration)
+            assertEquals("$mode intensity", 5, action.vibrationIntensity)
+        }
+    }
 }

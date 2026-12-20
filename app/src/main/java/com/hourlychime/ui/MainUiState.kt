@@ -11,8 +11,7 @@ data class MainUiState(
     val canScheduleExactAlarms: Boolean = true,
     val isIgnoringBatteryOptimizations: Boolean = true,
     val nextChimeLabel: String = "",
-    val heroTimeLabel: String = "",
-    val countdownLabel: String = "",
+    val hero: HeroDisplay = HeroDisplay.Loading,
     val hourProgress: Float = 0f,
     val nextTriggerHour: Int? = null,
     val deviceState: DeviceAudioState = DeviceAudioState(
@@ -21,5 +20,6 @@ data class MainUiState(
         isInCall = false
     ),
     val previewingSound: ChimeSound? = null,
-    val previewingVibration: VibrationPattern? = null
+    val previewingVibration: VibrationPattern? = null,
+    val hasAmplitudeControl: Boolean = true
 )

@@ -51,11 +51,13 @@ class ChimePlayer(context: Context) {
         vibrationChannel: VibrationChannel?,
         repeatCount: Int = ChimeSettings.DEFAULT_REPEAT_COUNT,
         repeatIntervalMs: Int = ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS,
+        vibrationIntensity: Int = ChimeSettings.DEFAULT_VIBRATION_INTENSITY,
         isPreview: Boolean = false,
         trackForegroundHandle: Boolean = isPreview
     ) = withContext(Dispatchers.Default) {
         val safeRepeats = SettingsCodec.sanitizeRepeatCount(repeatCount)
         val safeIntervalMs = SettingsCodec.sanitizeRepeatIntervalMs(repeatIntervalMs)
+        val safeIntensity = SettingsCodec.sanitizeVibrationIntensity(vibrationIntensity)
 
         if (trackForegroundHandle) {
             stopPreview()
@@ -63,7 +65,8 @@ class ChimePlayer(context: Context) {
 
         val hasVibration = vibration != null && vibrationChannel != null
         val vibrationDurationMs = if (hasVibration) {
-            VibrationPatternSpec.forPattern(vibration).totalDurationMs
+            VibrationPatternSpec.forPattern(vibration, safeIntensity)
+                .durationMs(hasAmplitudeControl())
         } else {
             0L
         }
@@ -162,7 +165,12 @@ class ChimePlayer(context: Context) {
                 }
 
                 if (hasVibration) {
-                    vibrate(vibration!!, vibrationChannel!!, isPreview = isPreview)
+                    vibrate(
+                        pattern = vibration!!,
+                        channel = vibrationChannel!!,
+                        intensity = safeIntensity,
+                        isPreview = isPreview
+                    )
                 }
 
                 if (track != null) {
@@ -221,16 +229,24 @@ class ChimePlayer(context: Context) {
         }
     }
 
+    /** 진폭(세기) 제어를 지원하지 않는 기기에서는 펄스 길이로 세기를 대신한다. */
+    fun hasAmplitudeControl(): Boolean = try {
+        resolveVibrator()?.hasAmplitudeControl() == true
+    } catch (_: Exception) {
+        false
+    }
+
     fun vibrate(
         pattern: VibrationPattern,
         channel: VibrationChannel,
+        intensity: Int = ChimeSettings.DEFAULT_VIBRATION_INTENSITY,
         isPreview: Boolean = false
     ) {
         try {
             val vibrator = resolveVibrator() ?: return
             if (!vibrator.hasVibrator()) return
 
-            val spec = VibrationPatternSpec.forPattern(pattern)
+            val spec = VibrationPatternSpec.forPattern(pattern, intensity)
             val effect = if (vibrator.hasAmplitudeControl()) {
                 VibrationEffect.createWaveform(spec.timingsMs, spec.amplitudes, -1)
             } else {

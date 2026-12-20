@@ -31,6 +31,7 @@ class SettingsCodecTest {
         assertEquals(VibrationPattern.SINGLE_TAP, settings.vibrationPattern)
         assertEquals(ChimeSettings.DEFAULT_REPEAT_COUNT, settings.repeatCount)
         assertEquals(ChimeSettings.DEFAULT_REPEAT_INTERVAL_MS, settings.repeatIntervalMs)
+        assertEquals(ChimeSettings.DEFAULT_VIBRATION_INTENSITY, settings.vibrationIntensity)
         assertTrue(settings.isEnabled)
     }
 
@@ -101,5 +102,26 @@ class SettingsCodecTest {
         assertEquals(200, SettingsCodec.sanitizeRepeatIntervalMs(240))
         assertEquals(300, SettingsCodec.sanitizeRepeatIntervalMs(260))
         assertEquals(800, SettingsCodec.sanitizeRepeatIntervalMs(2000))
+    }
+
+    @Test
+    fun vibrationIntensityDefaultsToMiddleLevelAndIsClamped() {
+        assertEquals(3, SettingsCodec.sanitizeVibrationIntensity(null))
+        assertEquals(1, SettingsCodec.sanitizeVibrationIntensity(0))
+        assertEquals(1, SettingsCodec.sanitizeVibrationIntensity(-7))
+        assertEquals(4, SettingsCodec.sanitizeVibrationIntensity(4))
+        assertEquals(5, SettingsCodec.sanitizeVibrationIntensity(42))
+
+        val decoded = SettingsCodec.decode(
+            modeName = null,
+            lastActiveModeName = null,
+            isAllDay = null,
+            startHour = null,
+            endHour = null,
+            soundName = null,
+            vibrationName = null,
+            vibrationIntensity = 9
+        )
+        assertEquals(5, decoded.vibrationIntensity)
     }
 }

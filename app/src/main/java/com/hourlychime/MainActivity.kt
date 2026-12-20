@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                     onChangeEndHour = viewModel::onChangeEndHour,
                     onSelectSound = viewModel::onSelectSound,
                     onSelectVibrationPattern = viewModel::onSelectVibrationPattern,
+                    onChangeVibrationIntensity = viewModel::onChangeVibrationIntensity,
                     onChangeRepeatCount = viewModel::onChangeRepeatCount,
                     onChangeRepeatIntervalMs = viewModel::onChangeRepeatIntervalMs,
                     onTestCurrentSettings = viewModel::onTestCurrentSettings,

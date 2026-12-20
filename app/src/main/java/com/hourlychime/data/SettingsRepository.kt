@@ -81,6 +81,13 @@ class SettingsRepository(context: Context) {
     suspend fun setVibrationPattern(pattern: VibrationPattern): ChimeSettings =
         updateSettings { current -> current.copy(vibrationPattern = pattern) }
 
+    suspend fun setVibrationIntensity(intensity: Int): ChimeSettings =
+        updateSettings { current ->
+            current.copy(
+                vibrationIntensity = SettingsCodec.sanitizeVibrationIntensity(intensity)
+            )
+        }
+
     suspend fun setRepeatCount(count: Int): ChimeSettings =
         updateSettings { current ->
             current.copy(repeatCount = SettingsCodec.sanitizeRepeatCount(count))
@@ -111,7 +118,8 @@ class SettingsRepository(context: Context) {
         soundName = safePref(prefs, KEY_SOUND),
         vibrationName = safePref(prefs, KEY_VIBRATION),
         repeatCount = safePref(prefs, KEY_REPEAT_COUNT),
-        repeatIntervalMs = safePref(prefs, KEY_REPEAT_INTERVAL_MS)
+        repeatIntervalMs = safePref(prefs, KEY_REPEAT_INTERVAL_MS),
+        vibrationIntensity = safePref(prefs, KEY_VIBRATION_INTENSITY)
     )
 
     private fun <T> safePref(prefs: Preferences, key: Preferences.Key<T>): T? = try {
@@ -130,6 +138,7 @@ class SettingsRepository(context: Context) {
         prefs[KEY_VIBRATION] = settings.vibrationPattern.name
         prefs[KEY_REPEAT_COUNT] = settings.repeatCount
         prefs[KEY_REPEAT_INTERVAL_MS] = settings.repeatIntervalMs
+        prefs[KEY_VIBRATION_INTENSITY] = settings.vibrationIntensity
     }
 
     private companion object {
@@ -142,5 +151,6 @@ class SettingsRepository(context: Context) {
         val KEY_VIBRATION = stringPreferencesKey("vibration")
         val KEY_REPEAT_COUNT = intPreferencesKey("repeat_count")
         val KEY_REPEAT_INTERVAL_MS = intPreferencesKey("repeat_interval_ms")
+        val KEY_VIBRATION_INTENSITY = intPreferencesKey("vibration_intensity")
     }
 }
